@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Livewire\User;
+
+use App\Mail\AppMail;
+use App\Models\Notifications;
+use App\Models\PaymentMethod;
+use App\Models\Transactions;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+
+class Deposit extends Component
+{
+    use WithFileUploads;
+
+    public ?int $payment_method_id = null;
+    public string $amount = '';
+    public string $reference = '';
+    public $proof = null;
+    public bool $confirmed = false;
+
+    public function deposit()
+    {
+        $validated = $this->validate([
+            'payment_method_id' => ['required', 'integer', Rule::exists('payment_methods', 'id')],
+            'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999999.99'],
+            'reference' => ['nullable', 'string', 'max:255'],
+            'proof' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'confirmed' => ['accepted'],
+        ]);
+
+        $method = PaymentMethod::visibleFor('deposit')
+            ->whereKey($validated['payment_method_id'])
+            ->where(function ($query) {
+                $query->where(function ($address) {
+                    $address->whereNotNull('wallet_address')->where('wallet_address', '!=', '');
+                })->orWhere(function ($instructions) {
+                    $instructions->whereNotNull('instructions')->where('instructions', '!=', '');
+                });
+            })
+            ->first();
+
+        if (!$method) {
+            $this->addError('payment_method_id', 'This payment method is not currently available.');
+            return;
+        }
+
+        $proofPath = $this->proof?->store('proof', 'public');
+        $amount = number_format(round((float) $validated['amount'], 2), 2, '.', '');
+        $transaction = DB::transaction(function () use ($validated, $method, $proofPath, $amount) {
+            return Transactions::create([
+                'user_id' => Auth::id(),
+                'transaction_id' => Str::uuid()->toString(),
+                'transaction_date' => now()->toDateString(),
+                'transaction_status' => 1,
+                'transaction_amount' => $amount,
+                'transaction_category' => 1,
+                'transaction_proof' => $proofPath,
+                'transaction_asset' => trim($method->name . ($method->ticker ? ' (' . $method->ticker . ')' : '')),
+                'transaction_reference' => $validated['reference'] ?: null,
+                'payment_method_id' => $method->id,
+                'transaction_description' => 'Deposit submitted for admin review.',
+            ]);
+        });
+
+        $user = Auth::user();
+        $fullName = trim($user->first_name . ' ' . $user->last_name);
+        try {
+            Notifications::create([
+                'user_id' => $user->id,
+                'notifications_id' => Str::random(),
+                'notifications_category' => 'Deposit request',
+                'notifications_message' => 'Your deposit request of $' . $amount . ' was submitted for review.',
+                'notifications_status' => 'Active',
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        try {
+            Mail::to($user->email)->send(new AppMail('Deposit request received', [
+                'name' => $fullName,
+                'title' => 'Deposit request',
+                'message' => 'Your deposit of $' . $amount . ' using ' . e($transaction->transaction_asset)
+                    . ' was received and is pending admin review. It has not been credited yet.',
+            ]));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        session()->flash('success', 'Deposit submitted for review. Your balance will update only after approval.');
+
+        return $this->redirectRoute('user_deposit');
+    }
+
+    public function render()
+    {
+        $methods = PaymentMethod::visibleFor('deposit')
+            ->where(function ($query) {
+                $query->where(function ($address) {
+                    $address->whereNotNull('wallet_address')->where('wallet_address', '!=', '');
+                })->orWhere(function ($instructions) {
+                    $instructions->whereNotNull('instructions')->where('instructions', '!=', '');
+                });
+            })
+            ->orderBy('name')
+            ->get();
+
+        if (!$this->payment_method_id && $methods->isNotEmpty()) {
+            $this->payment_method_id = $methods->first()->id;
+        }
+
+        return view('livewire.user.deposit', [
+            'methods' => $methods,
+            'selectedMethod' => $methods->firstWhere('id', $this->payment_method_id),
+            'transactions' => Auth::user()->transactions()->where('transaction_category', 1)->latest()->limit(8)->get(),
+        ]);
+    }
+}
