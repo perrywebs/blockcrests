@@ -187,8 +187,8 @@ return [
 
     // app
     // 'logo' => 'https://forex-royals181.online/home-assets/assets/img/logo-funding-traders.svg',
-    'email' => env('ADMIN_EMAIL', 'support@primesledger.com'),
-    'Admin_email' => env('ADMIN_EMAIL', 'support@primesledger.com'),
+    'email' => env('ADMIN_EMAIL', 'support@blockcrests.com'),
+    'Admin_email' => env('ADMIN_EMAIL', 'support@blockcrests.com'),
     'trade_status' => [1 => 'Trade on',  2 => 'Loss', 3 => 'Profit'],
     'stock_stakes_status' => [1 => 'Trade on',  2 => 'Loss', 3 => 'Profit'],
     'transaction_category' => [

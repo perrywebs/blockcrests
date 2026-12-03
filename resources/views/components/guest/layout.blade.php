@@ -58,6 +58,8 @@
 
     <script>document.documentElement.classList.add('js');</script>
 
+    <script id="chatway" async="true" src="https://cdn.chatway.app/widget.js?id=W7wKQHFHvNXB"></script>
+
     @stack('head')
 </head>
 
