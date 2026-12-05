@@ -12,11 +12,6 @@
 
     <div class="rx-panel mb-4">
         <div class="rx-panel__body">
-            <strong>Before investing:</strong> ROI is an estimate, not a guarantee. Investments are purchased from Total Balance.
-            When an admin completes an investment, only the admin-approved profit is credited to Total Earnings.
-            Any principal return is a separate, optional amount the admin must explicitly approve to Total Balance;
-            principal is never silently added to the profit payout.
-            Review the plan terms and risk disclosure before proceeding.
             <div class="mt-2">Available Total Balance: <strong>${{ number_format((float) $availableBalance, 2) }}</strong></div>
         </div>
     </div>
