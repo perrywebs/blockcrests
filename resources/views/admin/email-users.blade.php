@@ -34,8 +34,8 @@
                             <input type="hidden" name="form_nonce" value="{{ $formNonce }}">
                             <div id="recipient-hidden-inputs"></div>
 
-                            <div class="row g-4">
-                                <div class="col-xl-5">
+                            <div class="row g-4 email-compose-grid">
+                                <div class="col-lg-4 email-compose-recipient-column">
                                     <section class="card email-panel" aria-labelledby="recipients-title">
                                         <div class="card-header">
                                             <div>
@@ -93,12 +93,18 @@
                                     </section>
                                 </div>
 
-                                <div class="col-xl-7">
-                                    <section class="card email-panel" aria-labelledby="compose-title">
-                                        <div class="card-header">
+                                <div class="col-lg-8 email-compose-editor-column">
+                                    <section class="card email-panel email-panel--compose" aria-labelledby="compose-title">
+                                        <div class="card-header email-compose-header">
                                             <div>
                                                 <h2 class="card-title" id="compose-title">2. Compose your email</h2>
                                                 <p class="rg-panel__sub mb-0">Your message will use the shared {{ config('app.name') }} email design.</p>
+                                            </div>
+                                            <div class="email-compose-header__action">
+                                                <button class="btn btn-primary email-preview-trigger email-preview-desktop-action"
+                                                    type="button" data-idle-label="<i class='fe fe-send'></i> Review &amp; Send Email">
+                                                    <i class="fe fe-send"></i> Review &amp; Send Email
+                                                </button>
                                             </div>
                                         </div>
                                         <div class="card-body">
@@ -136,7 +142,8 @@
 
                                             <div class="email-compose-footer">
                                                 <span><i class="fe fe-eye"></i> Review the final design before sending.</span>
-                                                <button class="btn btn-primary" type="button" id="preview-email">
+                                                <button class="btn btn-primary email-preview-trigger email-preview-mobile-action" type="button"
+                                                    data-idle-label="<i class='fe fe-monitor'></i> Preview email">
                                                     <i class="fe fe-monitor"></i> Preview email
                                                 </button>
                                             </div>
@@ -330,46 +337,47 @@
             });
             editor.addEventListener('input', () => { message.value = editor.innerHTML; });
 
-            document.getElementById('preview-email').addEventListener('click', async () => {
-                message.value = editor.innerHTML;
-                if (!message.value.trim() || !editor.textContent.trim()) {
-                    window.alert('Please write a message before previewing.');
-                    return;
-                }
-                if (recipientTotal() < 1) {
-                    window.alert('Please select at least one eligible recipient.');
-                    return;
-                }
-                if (!form.reportValidity()) return;
-                const button = document.getElementById('preview-email');
-                button.disabled = true;
-                button.innerHTML = '<i class="fe fe-loader"></i> Preparing preview…';
-                try {
-                    const data = new FormData();
-                    data.append('_token', form.querySelector('[name="_token"]').value);
-                    data.append('subject', form.querySelector('[name="subject"]').value);
-                    data.append('heading', form.querySelector('[name="heading"]').value);
-                    data.append('message', message.value);
-                    const response = await fetch(form.dataset.previewUrl, {
-                        method: 'POST',
-                        headers: { Accept: 'text/html' },
-                        body: data,
-                    });
-                    if (!response.ok) throw new Error('Please check the email fields and try again.');
-                    document.getElementById('email-preview-frame').srcdoc = await response.text();
-                    document.getElementById('preview-subject').textContent = form.querySelector('[name="subject"]').value;
-                    document.getElementById('preview-summary').textContent =
-                        `${new Intl.NumberFormat().format(recipientTotal())} recipient${recipientTotal() === 1 ? '' : 's'} will receive this email.`;
-                    document.getElementById('confirm-email-send').checked = false;
-                    document.getElementById('confirm-email-button').disabled = true;
-                    modal.hidden = false;
-                    document.body.classList.add('email-preview-open');
-                } catch (error) {
-                    window.alert(error.message);
-                } finally {
-                    button.disabled = false;
-                    button.innerHTML = '<i class="fe fe-monitor"></i> Preview email';
-                }
+            document.querySelectorAll('.email-preview-trigger').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    message.value = editor.innerHTML;
+                    if (!message.value.trim() || !editor.textContent.trim()) {
+                        window.alert('Please write a message before previewing.');
+                        return;
+                    }
+                    if (recipientTotal() < 1) {
+                        window.alert('Please select at least one eligible recipient.');
+                        return;
+                    }
+                    if (!form.reportValidity()) return;
+                    button.disabled = true;
+                    button.innerHTML = '<i class="fe fe-loader"></i> Preparing preview…';
+                    try {
+                        const data = new FormData();
+                        data.append('_token', form.querySelector('[name="_token"]').value);
+                        data.append('subject', form.querySelector('[name="subject"]').value);
+                        data.append('heading', form.querySelector('[name="heading"]').value);
+                        data.append('message', message.value);
+                        const response = await fetch(form.dataset.previewUrl, {
+                            method: 'POST',
+                            headers: { Accept: 'text/html' },
+                            body: data,
+                        });
+                        if (!response.ok) throw new Error('Please check the email fields and try again.');
+                        document.getElementById('email-preview-frame').srcdoc = await response.text();
+                        document.getElementById('preview-subject').textContent = form.querySelector('[name="subject"]').value;
+                        document.getElementById('preview-summary').textContent =
+                            `${new Intl.NumberFormat().format(recipientTotal())} recipient${recipientTotal() === 1 ? '' : 's'} will receive this email.`;
+                        document.getElementById('confirm-email-send').checked = false;
+                        document.getElementById('confirm-email-button').disabled = true;
+                        modal.hidden = false;
+                        document.body.classList.add('email-preview-open');
+                    } catch (error) {
+                        window.alert(error.message);
+                    } finally {
+                        button.disabled = false;
+                        button.innerHTML = button.dataset.idleLabel;
+                    }
+                });
             });
 
             const closeModal = () => {

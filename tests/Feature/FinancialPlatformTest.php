@@ -184,8 +184,9 @@ class FinancialPlatformTest extends TestCase
             ->set('payment_method_id', $method->id)
             ->call('continueToNextStep')
             ->assertSet('currentStep', 2)
-            ->set('amount', '125.50')
+            ->set('amount', '100.00')
             ->call('continueToNextStep')
+            ->assertHasNoErrors('amount')
             ->assertSet('currentStep', 3)
             ->call('previousStep')
             ->assertSet('currentStep', 2)
@@ -212,7 +213,7 @@ class FinancialPlatformTest extends TestCase
             'transaction_category' => 1,
             'transaction_status' => 1,
             'transaction_reference' => 'tx-reference-123',
-            'transaction_amount' => '125.50',
+            'transaction_amount' => '100.00',
         ]);
         $this->assertSame('0.00', $customer->fresh()->balance);
 
@@ -225,14 +226,52 @@ class FinancialPlatformTest extends TestCase
             'action' => 'approve_transaction',
             'id' => $deposit->transaction_id,
         ])->assertRedirect(route('edit_user', $customer));
-        $this->assertSame('125.50', $customer->fresh()->balance);
+        $this->assertSame('100.00', $customer->fresh()->balance);
         $this->assertSame(2, (int) $deposit->fresh()->transaction_status);
 
         $this->actingAs($admin)->post(route('edit_user_post', $customer), [
             'action' => 'approve_transaction',
             'id' => $deposit->transaction_id,
         ])->assertSessionHas('error');
-        $this->assertSame('125.50', $customer->fresh()->balance, 'A duplicate approval must not credit the deposit twice.');
+        $this->assertSame('100.00', $customer->fresh()->balance, 'A duplicate approval must not credit the deposit twice.');
+    }
+
+    public function test_deposits_below_100_are_rejected_during_amount_review_and_final_submission(): void
+    {
+        $customer = $this->user();
+        $method = PaymentMethod::where('ticker', 'BTC')->firstOrFail();
+        $method->update([
+            'wallet_address' => 'bc1qminimumdepositaddress',
+            'visibility' => 'deposit',
+            'enabled' => true,
+        ]);
+
+        Livewire::actingAs($customer)->test(Deposit::class)
+            ->set('payment_method_id', $method->id)
+            ->call('continueToNextStep')
+            ->set('amount', '99.00')
+            ->call('continueToNextStep')
+            ->assertHasErrors('amount')
+            ->assertSee('min="100"', false)
+            ->assertSee('$100.00 USD')
+            ->assertSee('The minimum deposit is $100.00 USD.')
+            ->assertSet('currentStep', 2)
+            ->set('amount', '100.00')
+            ->call('continueToNextStep')
+            ->assertHasNoErrors('amount')
+            ->assertSet('currentStep', 3)
+            ->set('amount', '99.00')
+            ->call('continueToNextStep')
+            ->assertHasErrors('amount')
+            ->assertSet('currentStep', 3)
+            ->set('confirmed', true)
+            ->call('deposit')
+            ->assertHasErrors('amount');
+
+        $this->assertDatabaseMissing('transactions', [
+            'user_id' => $customer->id,
+            'transaction_category' => 1,
+        ]);
     }
 
     public function test_admin_can_create_edit_and_control_payment_method_visibility(): void
@@ -314,7 +353,7 @@ class FinancialPlatformTest extends TestCase
         $admin = $this->user(['role' => 1]);
         $this->actingAs($admin)->get(route('admin_dashboard'))
             ->assertOk()
-            ->assertSee('assets/css/revamp.css?v=8')
+            ->assertSee('assets/css/revamp.css?v=9')
             ->assertSee('assets/guest/brand/mark-light.png')
             ->assertSee('assets/guest/brand/mark-dark.png');
         foreach ([

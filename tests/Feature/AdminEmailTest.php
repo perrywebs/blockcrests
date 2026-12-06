@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\SendAdminEmail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -126,7 +127,9 @@ class AdminEmailTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin_email_users'))
             ->assertOk()
-            ->assertViewHas('eligibleCount', 2);
+            ->assertViewHas('eligibleCount', 2)
+            ->assertSee('email-preview-desktop-action')
+            ->assertSee('Review &amp; Send Email', false);
     }
 
     public function test_preview_renders_the_same_safe_branded_email_layout(): void
@@ -244,6 +247,73 @@ class AdminEmailTest extends TestCase
         $this->assertDatabaseCount('jobs', 1);
     }
 
+    public function test_bulk_send_reports_invalid_recipient_addresses_without_queueing_them(): void
+    {
+        Queue::fake();
+        $admin = $this->createUser(['role' => 1]);
+        $valid = $this->createUser(['email' => 'valid-recipient@example.test']);
+        $invalid = $this->createUser(['email' => 'not-an-email']);
+        $nonce = $this->openEmailPageAs($admin);
+
+        $this->actingAs($admin)->post(
+            route('admin_email_users_send'),
+            $this->composition($nonce, 'all')
+        )->assertRedirect(route('admin_email_users'))
+            ->assertSessionHas(
+                'error',
+                'Email queued for 1 recipient(s); 1 recipient(s) could not be processed. Check the application log for delivery details.'
+            );
+
+        Queue::assertPushed(SendAdminEmail::class, 1);
+        Queue::assertPushed(SendAdminEmail::class, fn (SendAdminEmail $job) => $job->userId === $valid->id);
+        Queue::assertNotPushed(SendAdminEmail::class, fn (SendAdminEmail $job) => $job->userId === $invalid->id);
+    }
+
+    public function test_sync_email_dispatch_reports_smtp_failure_instead_of_claiming_success(): void
+    {
+        config(['queue.default' => 'sync']);
+        $admin = $this->createUser(['role' => 1]);
+        $recipient = $this->createUser();
+        $nonce = $this->openEmailPageAs($admin);
+        Mail::shouldReceive('to')
+            ->once()
+            ->with($recipient->email)
+            ->andThrow(new \RuntimeException('SMTP transport unavailable'));
+        Log::spy();
+
+        $this->actingAs($admin)->post(
+            route('admin_email_users_send'),
+            $this->composition($nonce, 'all')
+        )->assertRedirect(route('admin_email_users'))
+            ->assertSessionHas(
+                'error',
+                'Email processed for 0 recipient(s); 1 recipient(s) could not be processed. Check the application log for delivery details.'
+            );
+
+        Log::shouldHaveReceived('error')
+            ->with('Administrator email dispatch or delivery failed.', \Mockery::on(
+                fn (array $context) => $context['user_id'] === $recipient->id
+                    && $context['exception'] === 'SMTP transport unavailable'
+            ));
+    }
+
+    public function test_sync_email_dispatch_sends_to_the_resolved_customer_recipient(): void
+    {
+        config(['queue.default' => 'sync']);
+        Mail::fake();
+        $admin = $this->createUser(['role' => 1]);
+        $recipient = $this->createUser(['email' => 'valid-recipient@example.test']);
+        $nonce = $this->openEmailPageAs($admin);
+
+        $this->actingAs($admin)->post(
+            route('admin_email_users_send'),
+            $this->composition($nonce, 'individual', [], $recipient->id)
+        )->assertRedirect(route('admin_email_users'))
+            ->assertSessionHas('success', 'Email processed for 1 eligible recipient(s).');
+
+        Mail::assertSent(\App\Mail\AdminEmail::class, 1);
+    }
+
     public function test_non_admin_cannot_access_email_management(): void
     {
         $user = $this->createUser(['role' => 0]);
@@ -259,7 +329,7 @@ class AdminEmailTest extends TestCase
         return (string) session('admin_email_form_nonce');
     }
 
-    private function composition(string $nonce, string $mode, array $userIds = [], ?int $recipientId = null): array
+    private function composition(string $nonce, string $mode, array $userIds = [], int $recipientId = 0): array
     {
         $payload = [
             'form_nonce' => $nonce,
@@ -285,9 +355,9 @@ class AdminEmailTest extends TestCase
 
         return User::create(array_merge([
             'first_name' => 'Test',
-            'last_name' => 'User ' . $counter,
-            'email' => 'user' . $counter . '@example.test',
-            'phone' => '1000000' . $counter,
+            'last_name' => 'User '.$counter,
+            'email' => 'user'.$counter.'@example.test',
+            'phone' => '1000000'.$counter,
             'balance' => 0,
             'sub_balance' => 0,
             'password' => 'test-password',

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
-class SendAdminEmail implements ShouldQueue, ShouldBeUnique
+class SendAdminEmail implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -33,7 +33,7 @@ class SendAdminEmail implements ShouldQueue, ShouldBeUnique
 
     public function uniqueId(): string
     {
-        return $this->batchId . ':' . $this->userId;
+        return $this->batchId.':'.$this->userId;
     }
 
     public function backoff(): array
@@ -45,13 +45,17 @@ class SendAdminEmail implements ShouldQueue, ShouldBeUnique
     {
         $user = User::query()->eligibleForEmail()->find($this->userId);
 
-        if (!$user) {
+        if (! $user) {
             Log::info('Skipped administrator email for a user who is no longer eligible.', [
                 'batch_id' => $this->batchId,
                 'user_id' => $this->userId,
             ]);
 
             return;
+        }
+
+        if (! filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
+            throw new \InvalidArgumentException('Recipient email address is invalid.');
         }
 
         Mail::to($user->email)->send(

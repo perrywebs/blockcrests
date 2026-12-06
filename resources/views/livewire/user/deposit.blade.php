@@ -143,12 +143,12 @@
                     <label for="deposit-amount">Deposit amount (USD)</label>
                     <div class="input-group">
                         <span class="input-group-text">$</span>
-                        <input id="deposit-amount" type="number" min="0.01" max="999999999999.99" step="0.01"
-                            wire:model="amount" class="form-control form-control-lg" placeholder="0.00" inputmode="decimal" required>
+                        <input id="deposit-amount" type="number" min="100" max="999999999999.99" step="0.01"
+                            wire:model="amount" class="form-control form-control-lg" placeholder="100.00 minimum" inputmode="decimal" required>
                     </div>
                     @error('amount')<span class="text-danger d-block mt-2" role="alert">{{ $message }}</span>@enderror
                     <div class="deposit-flow__limits">
-                        <span>Minimum: <strong>$0.01</strong></span>
+                        <span>Minimum: <strong>$100.00 USD</strong></span>
                         <span>Maximum per request: <strong>$999,999,999,999.99</strong></span>
                     </div>
                 </div>

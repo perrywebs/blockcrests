@@ -71,7 +71,7 @@ Administrators can compose branded emails from the admin navigation. Recipients 
 
 The existing logo, site URL, and support address are used by default. Optional social links and a replacement logo can be configured with `MAIL_BRAND_FACEBOOK_URL`, `MAIL_BRAND_INSTAGRAM_URL`, `MAIL_BRAND_LINKEDIN_URL`, `MAIL_BRAND_X_URL`, and `MAIL_BRAND_LOGO_URL`. Set `APP_URL` to the public site URL so email links and the logo resolve correctly.
 
-Bulk email dispatch uses the Laravel database queue. Run `php artisan migrate` to create the queue table, and keep a queue worker running with `php artisan queue:work`. Configure the existing mail transport in the environment before sending.
+In production, configure a reachable SMTP transport and use `QUEUE_CONNECTION=database`; run `php artisan migrate` to create the queue and failed-job tables, and keep a worker running with `php artisan queue:work`. A `sync` queue sends during the web request instead of queueing. The local `.env.example` uses Mailpit for development, which is only reachable when a Mailpit service is running; SMTP/transport errors are reported as processing failures, not successful delivery.
 
 ## Financial platform setup
 

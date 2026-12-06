@@ -3646,3 +3646,58 @@ body.email-preview-open {
         min-height: 300px;
     }
 }
+
+.email-preview-desktop-action {
+    display: none;
+}
+
+@media (min-width: 992px) {
+    .email-compose-grid > .email-compose-recipient-column {
+        flex: 0 0 34%;
+        max-width: 34%;
+    }
+
+    .email-compose-grid > .email-compose-editor-column {
+        flex: 0 0 66%;
+        max-width: 66%;
+    }
+
+    .email-compose-header {
+        align-items: center;
+        gap: 20px;
+        padding: 22px 26px;
+    }
+
+    .email-compose-header__action {
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
+
+    .email-preview-desktop-action {
+        display: inline-flex;
+        min-width: 190px;
+        min-height: 46px;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+    }
+
+    .email-preview-mobile-action {
+        display: none !important;
+    }
+
+    .email-panel--compose .card-body {
+        padding: 26px 30px;
+    }
+
+    .email-editor-content {
+        min-height: 280px;
+    }
+
+    .email-compose-footer {
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid var(--rg-border);
+    }
+}

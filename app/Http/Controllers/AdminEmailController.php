@@ -41,7 +41,7 @@ class AdminEmailController extends Controller
 
             $query->where(function ($builder) use ($tokens) {
                 foreach ($tokens as $token) {
-                    $like = '%' . $token . '%';
+                    $like = '%'.$token.'%';
 
                     $builder->where(function ($match) use ($like) {
                         $match->where('first_name', 'like', $like)
@@ -91,14 +91,14 @@ class AdminEmailController extends Controller
         ]);
 
         $expectedNonce = session('admin_email_form_nonce');
-        if (!is_string($expectedNonce) || !hash_equals($expectedNonce, $validated['form_nonce'])) {
+        if (! is_string($expectedNonce) || ! hash_equals($expectedNonce, $validated['form_nonce'])) {
             throw ValidationException::withMessages([
                 'form_nonce' => 'This email form has expired. Reload the page before sending.',
             ]);
         }
 
-        $nonceKey = 'admin-email-dispatch:' . hash('sha256', $validated['form_nonce']);
-        if (!Cache::add($nonceKey, true, now()->addDay())) {
+        $nonceKey = 'admin-email-dispatch:'.hash('sha256', $validated['form_nonce']);
+        if (! Cache::add($nonceKey, true, now()->addDay())) {
             throw ValidationException::withMessages([
                 'form_nonce' => 'This email has already been submitted.',
             ]);
@@ -108,10 +108,20 @@ class AdminEmailController extends Controller
         $subject = trim($validated['subject']);
         $heading = trim($validated['heading']);
         $message = EmailContent::sanitize($validated['message']);
-        $queued = 0;
+        $accepted = 0;
         $failed = 0;
-        $dispatch = function ($users) use ($batchId, $subject, $heading, $message, &$queued, &$failed) {
+        $dispatch = function ($users) use ($batchId, $subject, $heading, $message, &$accepted, &$failed) {
             foreach ($users as $user) {
+                if (! filter_var($user->email, FILTER_VALIDATE_EMAIL)) {
+                    $failed++;
+                    Log::warning('Administrator email recipient has an invalid email address.', [
+                        'batch_id' => $batchId,
+                        'user_id' => $user->id,
+                    ]);
+
+                    continue;
+                }
+
                 try {
                     SendAdminEmail::dispatch(
                         $batchId,
@@ -120,10 +130,10 @@ class AdminEmailController extends Controller
                         $heading,
                         $message
                     );
-                    $queued++;
+                    $accepted++;
                 } catch (Throwable $exception) {
                     $failed++;
-                    Log::error('Administrator email could not be dispatched.', [
+                    Log::error('Administrator email dispatch or delivery failed.', [
                         'batch_id' => $batchId,
                         'user_id' => $user->id,
                         'exception' => $exception->getMessage(),
@@ -151,20 +161,20 @@ class AdminEmailController extends Controller
 
         session()->forget('admin_email_form_nonce');
 
-        if ($queued + $failed === 0) {
+        if ($accepted + $failed === 0) {
             return redirect()->route('admin_email_users')
                 ->with('error', 'There are no eligible users to receive this email.');
         }
 
-        if ($failed > 0) {
-            return redirect()->route('admin_email_users')
-                ->with('error', "$queued recipient(s) queued; $failed could not be queued. Check the application log.");
-        }
-
         $result = config('queue.default') === 'sync' ? 'processed' : 'queued';
 
+        if ($failed > 0) {
+            return redirect()->route('admin_email_users')
+                ->with('error', "Email $result for $accepted recipient(s); $failed recipient(s) could not be processed. Check the application log for delivery details.");
+        }
+
         return redirect()->route('admin_email_users')
-            ->with('success', "Email $result for $queued eligible recipient(s).");
+            ->with('success', "Email $result for $accepted eligible recipient(s).");
     }
 
     private function validateComposition(Request $request): array

@@ -18,6 +18,8 @@ class Deposit extends Component
 {
     use WithFileUploads;
 
+    private const MINIMUM_DEPOSIT = 100;
+
     public ?int $payment_method_id = null;
 
     public string $amount = '';
@@ -56,8 +58,8 @@ class Deposit extends Component
 
         if ($this->currentStep === 2) {
             $this->validate([
-                'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999999.99'],
-            ]);
+                'amount' => $this->amountRules(),
+            ], $this->amountMessages());
 
             $this->currentStep = 3;
 
@@ -67,8 +69,8 @@ class Deposit extends Component
         if ($this->currentStep === 3) {
             $this->validate([
                 'payment_method_id' => ['required', 'integer', Rule::exists('payment_methods', 'id')],
-                'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999999.99'],
-            ]);
+                'amount' => $this->amountRules(),
+            ], $this->amountMessages());
 
             if (! $this->availableMethods()->contains('id', $this->payment_method_id)) {
                 $this->addError('payment_method_id', 'This payment method is no longer available.');
@@ -90,11 +92,11 @@ class Deposit extends Component
     {
         $validated = $this->validate([
             'payment_method_id' => ['required', 'integer', Rule::exists('payment_methods', 'id')],
-            'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999999.99'],
+            'amount' => $this->amountRules(),
             'reference' => ['nullable', 'string', 'max:255'],
             'proof' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'confirmed' => ['accepted'],
-        ]);
+        ], $this->amountMessages());
 
         $method = PaymentMethod::visibleFor('deposit')
             ->whereKey($validated['payment_method_id'])
@@ -193,6 +195,25 @@ class Deposit extends Component
         }
 
         return ['steps' => $steps, 'warnings' => $warnings];
+    }
+
+    private function amountRules(): array
+    {
+        return [
+            'required',
+            'numeric',
+            'decimal:0,2',
+            'gt:0',
+            'min:'.self::MINIMUM_DEPOSIT,
+            'max:999999999999.99',
+        ];
+    }
+
+    private function amountMessages(): array
+    {
+        return [
+            'amount.min' => 'The minimum deposit is $100.00 USD.',
+        ];
     }
 
     private function availableMethods()

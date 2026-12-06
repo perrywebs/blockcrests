@@ -40,4 +40,4 @@
         crossorigin="anonymous" referrerpolicy="no-referrer" />
 
     <!-- PRODUCT UI -->
-    <link href="{{ URL('assets/css/revamp.css') }}?v=8" rel="stylesheet">
+    <link href="{{ URL('assets/css/revamp.css') }}?v=9" rel="stylesheet">
