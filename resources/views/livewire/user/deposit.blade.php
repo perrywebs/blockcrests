@@ -28,13 +28,16 @@
             .deposit-flow__summary-item { padding: 17px; border: 1px solid var(--deposit-line); border-radius: 12px; }
             .deposit-flow__summary-label { display: block; margin-bottom: 6px; color: var(--deposit-muted); font-size: 12px; }
             .deposit-flow__summary-value { color: var(--deposit-ink); font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
-            .deposit-wallet { display: grid; grid-template-columns: minmax(0, 1fr) 172px; align-items: center; gap: 20px; margin: 20px 0; padding: 18px; border: 1px solid var(--deposit-line); border-radius: 14px; background: #fbfcfe; }
-            .deposit-wallet__address { display: flex; gap: 8px; }
-            .deposit-wallet__address input { min-width: 0; font-family: monospace; font-size: 13px; }
-            .deposit-wallet__qr { display: grid; place-items: center; }
-            .deposit-wallet__qr img { width: 150px; height: 150px; border: 8px solid #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(28, 43, 74, .1); }
+            .deposit-wallet { display: grid; grid-template-columns: minmax(0, 1fr) 188px; align-items: center; gap: 20px; margin: 20px 0; padding: 18px; border: 1px solid var(--deposit-line); border-radius: 14px; background: #fbfcfe; }
+            .deposit-wallet__address { display: flex; min-width: 0; gap: 8px; }
+            .deposit-wallet__address input { width: 0; min-width: 0; flex: 1 1 auto; font-family: monospace; font-size: 13px; }
+            .deposit-wallet__address button { flex: 0 0 auto; }
+            .deposit-wallet__qr { display: grid; width: min(100%, 172px); aspect-ratio: 1; place-items: center; justify-self: center; overflow: hidden; padding: 8px; border: 1px solid var(--deposit-line); border-radius: 12px; background: #fff; box-shadow: 0 2px 12px rgba(28, 43, 74, .1); }
+            .deposit-wallet__qr canvas, .deposit-wallet__qr img, .deposit-wallet__qr svg { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; }
             .deposit-flow__actions { display: flex; justify-content: space-between; gap: 12px; padding: 18px 24px; border-top: 1px solid var(--deposit-line); background: #fbfcfe; }
             .deposit-flow__actions--end { justify-content: flex-end; }
+            .deposit-flow__submit { display: inline-flex; min-width: 0; max-width: 100%; min-height: 48px; align-items: center; justify-content: center; gap: 6px; padding: 11px 16px; font-size: clamp(.82rem, 1.5vw, .95rem); line-height: 1.35; text-align: center; white-space: normal; }
+            .deposit-flow__submit > span:first-child { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
             .deposit-flow__hint { color: var(--deposit-muted); font-size: 13px; }
             .deposit-history { margin-top: 22px; border-radius: 16px; }
             @media (max-width: 640px) {
@@ -44,10 +47,13 @@
                 .deposit-flow__content { min-height: 0; padding: 23px 17px; }
                 .deposit-flow__heading { font-size: 19px; }
                 .deposit-flow__summary { grid-template-columns: 1fr; }
-                .deposit-wallet { grid-template-columns: 1fr; }
-                .deposit-wallet__qr { order: -1; }
+                .deposit-wallet { grid-template-columns: minmax(0, 1fr) clamp(104px, 31vw, 128px); gap: 10px; padding: 12px; }
+                .deposit-wallet__qr { width: 100%; padding: 6px; }
                 .deposit-flow__actions { padding: 14px 16px; }
                 .deposit-flow__actions .btn { flex: 1; }
+                .deposit-flow__actions--payment { flex-direction: column; align-items: stretch; }
+                .deposit-flow__actions--payment .deposit-flow__submit { width: 100%; min-height: 52px; padding: 12px 14px; font-size: clamp(.84rem, 4vw, .95rem); }
+                .deposit-flow__actions--payment .deposit-flow__back { align-self: flex-start; }
             }
         </style>
     @endpush
@@ -195,10 +201,8 @@
                                     <button type="button" class="btn btn-light" data-copy-address aria-label="Copy wallet address"><i class="fe fe-copy"></i><span class="d-none d-sm-inline"> Copy</span></button>
                                 </div>
                             </div>
-                            <div class="deposit-wallet__qr">
-                                <img src="https://chart.googleapis.com/chart?chs=200x200&amp;chld=L|2&amp;cht=qr&amp;chl={{ urlencode($selectedMethod->wallet_address) }}"
-                                    alt="QR code for the {{ $selectedMethod->name }} deposit address">
-                            </div>
+                            <div id="deposit-qr" class="deposit-wallet__qr" data-address="{{ $selectedMethod->wallet_address }}"
+                                role="img" aria-label="QR code for the {{ $selectedMethod->name }} wallet address"></div>
                         </div>
                     @endif
 
@@ -230,10 +234,10 @@
                     <div class="alert alert-danger">This payment method is no longer available. Go back and choose another method.</div>
                 @endif
             </div>
-            <div class="deposit-flow__actions">
-                <button type="button" class="btn btn-light" wire:click="previousStep"><i class="fe fe-arrow-left"></i> Back</button>
-                <button type="button" class="btn btn-primary" wire:click="deposit" wire:loading.attr="disabled" wire:target="deposit,proof">
-                    Submit deposit for confirmation <i class="fe fe-arrow-right"></i><x-spinner />
+            <div class="deposit-flow__actions deposit-flow__actions--payment">
+                <button type="button" class="btn btn-light deposit-flow__back" wire:click="previousStep"><i class="fe fe-arrow-left"></i> Back</button>
+                <button type="button" class="btn btn-primary deposit-flow__submit" wire:click="deposit" wire:loading.attr="disabled" wire:target="deposit,proof">
+                    <span>Submit deposit for confirmation</span> <i class="fe fe-arrow-right"></i><x-spinner />
                 </button>
             </div>
         @endif
@@ -260,7 +264,39 @@
     </section>
 
     @push('scripts')
+        <script src="{{ asset('assets/js/qrcode.min.js') }}"></script>
         <script>
+            (function () {
+                var root = document.querySelector('.deposit-flow');
+                if (!root || !window.QRCode) return;
+
+                var renderDepositQr = function () {
+                    var container = root.querySelector('#deposit-qr');
+                    if (!container) return;
+                    var address = container.getAttribute('data-address') || '';
+                    if (!address || container.dataset.qrAddress === address) return;
+
+                    container.dataset.qrAddress = address;
+                    container.replaceChildren();
+                    new QRCode(container, {
+                        text: address,
+                        width: 256,
+                        height: 256,
+                        colorDark: '#111827',
+                        colorLight: '#ffffff',
+                        correctLevel: QRCode.CorrectLevel.M
+                    });
+                };
+
+                renderDepositQr();
+                new MutationObserver(renderDepositQr).observe(root, {
+                    attributes: true,
+                    attributeFilter: ['data-address'],
+                    childList: true,
+                    subtree: true
+                });
+            })();
+
             document.addEventListener('click', function (event) {
                 var button = event.target.closest('[data-copy-address]');
                 if (!button) return;

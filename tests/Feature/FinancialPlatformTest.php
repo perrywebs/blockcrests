@@ -194,6 +194,7 @@ class FinancialPlatformTest extends TestCase
             ->call('continueToNextStep')
             ->assertSet('currentStep', 4)
             ->assertSee('Complete your payment')
+            ->assertSee('data-address="bc1qconfigureddepositaddress"', false)
             ->set('reference', 'tx-reference-123')
             ->set('proof', UploadedFile::fake()->image('deposit-proof.png'))
             ->set('confirmed', true)
