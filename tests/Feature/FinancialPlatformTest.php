@@ -175,7 +175,7 @@ class FinancialPlatformTest extends TestCase
         $method = PaymentMethod::where('ticker', 'BTC')->firstOrFail();
         $method->update([
             'wallet_address' => 'bc1qconfigureddepositaddress',
-            'instructions' => 'Send only BTC on the Bitcoin network.',
+            'instructions' => "Use the Bitcoin network.\nSend BTC to the wallet address shown.\nWarning: Never use another network.",
             'visibility' => 'deposit',
             'enabled' => true,
         ]);
@@ -195,6 +195,10 @@ class FinancialPlatformTest extends TestCase
             ->assertSet('currentStep', 4)
             ->assertSee('Complete your payment')
             ->assertSee('data-address="bc1qconfigureddepositaddress"', false)
+            ->assertSee('Payment Instructions')
+            ->assertSee('Network reminder')
+            ->assertSee('Use the Bitcoin network.')
+            ->assertSee('Warning: Never use another network.')
             ->set('reference', 'tx-reference-123')
             ->set('proof', UploadedFile::fake()->image('deposit-proof.png'))
             ->set('confirmed', true)

@@ -164,12 +164,35 @@ class Deposit extends Component
     public function render()
     {
         $methods = $this->availableMethods();
+        $selectedMethod = $methods->firstWhere('id', $this->payment_method_id);
+        $instructions = $this->formatPaymentInstructions($selectedMethod);
 
         return view('livewire.user.deposit', [
             'methods' => $methods,
-            'selectedMethod' => $methods->firstWhere('id', $this->payment_method_id),
+            'selectedMethod' => $selectedMethod,
+            'instructionSteps' => $instructions['steps'],
+            'instructionWarnings' => $instructions['warnings'],
             'transactions' => Auth::user()->transactions()->where('transaction_category', 1)->latest()->limit(8)->get(),
         ]);
+    }
+
+    private function formatPaymentInstructions(?PaymentMethod $method): array
+    {
+        $lines = $method?->instructions
+            ? array_values(array_filter(array_map('trim', preg_split('/\R+/', trim($method->instructions)))))
+            : [];
+        $steps = [];
+        $warnings = [];
+
+        foreach ($lines as $line) {
+            if (preg_match('/\b(?:warning|caution|important|do not|don\'t|never|must not|only send|send only|memo|tag)\b/i', $line)) {
+                $warnings[] = $line;
+            } else {
+                $steps[] = $line;
+            }
+        }
+
+        return ['steps' => $steps, 'warnings' => $warnings];
     }
 
     private function availableMethods()

@@ -28,12 +28,25 @@
             .deposit-flow__summary-item { padding: 17px; border: 1px solid var(--deposit-line); border-radius: 12px; }
             .deposit-flow__summary-label { display: block; margin-bottom: 6px; color: var(--deposit-muted); font-size: 12px; }
             .deposit-flow__summary-value { color: var(--deposit-ink); font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
-            .deposit-wallet { display: grid; grid-template-columns: minmax(0, 1fr) 188px; align-items: center; gap: 20px; margin: 20px 0; padding: 18px; border: 1px solid var(--deposit-line); border-radius: 14px; background: #fbfcfe; }
-            .deposit-wallet__address { display: flex; min-width: 0; gap: 8px; }
-            .deposit-wallet__address input { width: 0; min-width: 0; flex: 1 1 auto; font-family: monospace; font-size: 13px; }
+            .deposit-wallet { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "qr" "details"; gap: 18px; margin: 20px 0; padding: 20px; border: 1px solid var(--deposit-line); border-radius: 16px; background: #fbfcfe; }
+            .deposit-wallet__details { grid-area: details; min-width: 0; }
+            .deposit-wallet__qr { display: grid; grid-area: qr; width: min(100%, 190px); aspect-ratio: 1; place-items: center; justify-self: center; overflow: hidden; padding: 8px; border: 1px solid var(--deposit-line); border-radius: 12px; background: #fff; box-shadow: 0 2px 12px rgba(28, 43, 74, .1); }
+            .deposit-wallet__address { display: flex; min-width: 0; align-items: center; gap: 10px; }
+            .deposit-wallet__address input { width: 0; min-width: 0; flex: 1 1 auto; overflow: hidden; font-family: monospace; font-size: 13px; text-overflow: ellipsis; }
             .deposit-wallet__address button { flex: 0 0 auto; }
-            .deposit-wallet__qr { display: grid; width: min(100%, 172px); aspect-ratio: 1; place-items: center; justify-self: center; overflow: hidden; padding: 8px; border: 1px solid var(--deposit-line); border-radius: 12px; background: #fff; box-shadow: 0 2px 12px rgba(28, 43, 74, .1); }
             .deposit-wallet__qr canvas, .deposit-wallet__qr img, .deposit-wallet__qr svg { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; }
+            .deposit-instructions { margin: 20px 0; padding: 20px; border: 1px solid var(--deposit-line); border-radius: 16px; background: #fbfcfe; }
+            .deposit-instructions__heading { display: flex; align-items: center; gap: 9px; margin: 0 0 16px; color: var(--deposit-ink); font-size: 17px; font-weight: 700; }
+            .deposit-instructions__heading i { color: #15966a; }
+            .deposit-instructions__list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+            .deposit-instructions__step { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 13px; border: 1px solid var(--deposit-line); border-radius: 12px; background: #fff; color: var(--deposit-ink); line-height: 1.55; overflow-wrap: anywhere; }
+            .deposit-instructions__number { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: #e8f6f0; color: #138258; font-size: 13px; font-weight: 700; }
+            .deposit-instructions__notice { margin-top: 14px; padding: 14px; border: 1px solid #f1d89a; border-radius: 12px; background: #fff9e9; color: #604b1c; line-height: 1.5; overflow-wrap: anywhere; }
+            .deposit-instructions__notice-title { display: block; margin-bottom: 4px; font-weight: 700; }
+            .deposit-instructions__custom-warning { display: block; margin-top: 8px; }
+            @media (min-width: 641px) {
+                .deposit-wallet { grid-template-columns: minmax(0, 1fr) 188px; grid-template-areas: "details qr"; align-items: center; gap: 20px; }
+            }
             .deposit-flow__actions { display: flex; justify-content: space-between; gap: 12px; padding: 18px 24px; border-top: 1px solid var(--deposit-line); background: #fbfcfe; }
             .deposit-flow__actions--end { justify-content: flex-end; }
             .deposit-flow__submit { display: inline-flex; min-width: 0; max-width: 100%; min-height: 48px; align-items: center; justify-content: center; gap: 6px; padding: 11px 16px; font-size: clamp(.82rem, 1.5vw, .95rem); line-height: 1.35; text-align: center; white-space: normal; }
@@ -47,8 +60,6 @@
                 .deposit-flow__content { min-height: 0; padding: 23px 17px; }
                 .deposit-flow__heading { font-size: 19px; }
                 .deposit-flow__summary { grid-template-columns: 1fr; }
-                .deposit-wallet { grid-template-columns: minmax(0, 1fr) clamp(104px, 31vw, 128px); gap: 10px; padding: 12px; }
-                .deposit-wallet__qr { width: 100%; padding: 6px; }
                 .deposit-flow__actions { padding: 14px 16px; }
                 .deposit-flow__actions .btn { flex: 1; }
                 .deposit-flow__actions--payment { flex-direction: column; align-items: stretch; }
@@ -194,20 +205,46 @@
 
                     @if ($selectedMethod->wallet_address)
                         <div class="deposit-wallet">
-                            <div>
+                            <div id="deposit-qr" class="deposit-wallet__qr" data-address="{{ $selectedMethod->wallet_address }}"
+                                role="img" aria-label="QR code for the {{ $selectedMethod->name }} wallet address"></div>
+                            <div class="deposit-wallet__details">
                                 <label for="deposit-wallet-address" class="form-label fw-bold">Wallet address</label>
                                 <div class="deposit-wallet__address">
                                     <input id="deposit-wallet-address" class="form-control" value="{{ $selectedMethod->wallet_address }}" readonly aria-label="Deposit wallet address">
                                     <button type="button" class="btn btn-light" data-copy-address aria-label="Copy wallet address"><i class="fe fe-copy"></i><span class="d-none d-sm-inline"> Copy</span></button>
                                 </div>
                             </div>
-                            <div id="deposit-qr" class="deposit-wallet__qr" data-address="{{ $selectedMethod->wallet_address }}"
-                                role="img" aria-label="QR code for the {{ $selectedMethod->name }} wallet address"></div>
                         </div>
                     @endif
 
-                    @if ($selectedMethod->instructions)
-                        <div class="alert alert-info" role="note"><strong>Payment instructions</strong><br>{{ $selectedMethod->instructions }}</div>
+                    @if ($selectedMethod->instructions || $selectedMethod->wallet_address)
+                        <section class="deposit-instructions" aria-labelledby="deposit-instructions-heading">
+                            <h3 id="deposit-instructions-heading" class="deposit-instructions__heading"><i class="fe fe-list"></i> Payment Instructions</h3>
+                            <ol class="deposit-instructions__list">
+                                @forelse ($instructionSteps as $instruction)
+                                    <li class="deposit-instructions__step">
+                                        <span class="deposit-instructions__number">{{ $loop->iteration }}</span>
+                                        <span>{{ preg_replace('/^(?:\d+[\.\)]|[-*•])\s*/u', '', $instruction) }}</span>
+                                    </li>
+                                @empty
+                                    <li class="deposit-instructions__step">
+                                        <span class="deposit-instructions__number">1</span>
+                                        <span>Send only {{ $selectedMethod->ticker ?: $selectedMethod->name }} using the configured deposit destination and network.</span>
+                                    </li>
+                                    <li class="deposit-instructions__step">
+                                        <span class="deposit-instructions__number">2</span>
+                                        <span>Keep the transaction hash or payment reference, then submit it below with any proof of payment available.</span>
+                                    </li>
+                                @endforelse
+                            </ol>
+                            <div class="deposit-instructions__notice" role="note">
+                                <span class="deposit-instructions__notice-title"><i class="fe fe-alert-triangle"></i> Network reminder</span>
+                                Only send the selected cryptocurrency using the correct network. Check any required memo or tag before confirming the transfer.
+                                @foreach ($instructionWarnings as $warning)
+                                    <span class="deposit-instructions__custom-warning">{{ $warning }}</span>
+                                @endforeach
+                            </div>
+                        </section>
                     @endif
 
                     <form wire:submit.prevent="deposit">
