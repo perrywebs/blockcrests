@@ -118,7 +118,7 @@
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
-                <thead><tr><th>Date</th><th>Customer</th><th>Type</th><th>Amount</th><th>Destination</th><th>Reason</th></tr></thead>
+                <thead><tr><th>Date</th><th>Customer</th><th>Type</th><th>Amount</th><th>Destination</th><th>Awarded by</th><th>Reason</th></tr></thead>
                 <tbody>
                     @forelse ($awards as $award)
                         <tr>
@@ -127,10 +127,11 @@
                             <td>{{ ucfirst($award->kind) }} @if($award->referred_user_id)<small class="d-block text-muted">Referral: {{ $award->referredUser?->email }}</small>@endif</td>
                             <td>${{ number_format((float) $award->amount, 2) }}</td>
                             <td>{{ $award->destination === 'total_earnings' ? 'Total Earnings' : 'Total Balance' }}</td>
+                            <td>{{ $award->awardedBy ? trim($award->awardedBy->first_name . ' ' . $award->awardedBy->last_name) : 'System' }}</td>
                             <td>{{ $award->description ?: '—' }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-center text-muted py-4">No bonuses have been awarded.</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-4">No bonuses have been awarded.</td></tr>
                     @endforelse
                 </tbody>
             </table>

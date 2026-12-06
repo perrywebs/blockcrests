@@ -4,21 +4,21 @@ namespace Tests\Feature;
 
 use App\Livewire\Auth\Register;
 use App\Livewire\User\Deposit;
-use App\Livewire\User\Withdrawal;
 use App\Livewire\User\SubDeposit;
+use App\Livewire\User\Withdrawal;
 use App\Mail\AppMail;
+use App\Models\Admin_wallets;
 use App\Models\BonusAward;
 use App\Models\BonusSetting;
-use App\Models\Admin_wallets;
 use App\Models\Investment;
 use App\Models\InvestmentPlan;
 use App\Models\PaymentMethod;
 use App\Models\Transactions;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -103,12 +103,17 @@ class FinancialPlatformTest extends TestCase
             'kind' => 'normal',
             'description' => 'Service recovery',
         ]);
+        $this->assertSame($admin->id, BonusAward::with('awardedBy')->firstOrFail()->awardedBy->id);
         $this->assertDatabaseHas('transactions', [
             'user_id' => $customer->id,
             'transaction_category' => 4,
             'transaction_amount' => '42.75',
             'transaction_status' => 2,
         ]);
+        $this->actingAs($admin)->get(route('admin_bonuses'))
+            ->assertOk()
+            ->assertSee('Awarded by')
+            ->assertSee('Test Customer');
     }
 
     public function test_crypto_and_bank_withdrawals_reserve_earnings_and_admin_review_is_safe(): void
@@ -165,6 +170,7 @@ class FinancialPlatformTest extends TestCase
     public function test_deposit_submission_uses_an_enabled_database_method_and_remains_pending(): void
     {
         Mail::fake();
+        Storage::fake('public');
         $customer = $this->user();
         $method = PaymentMethod::where('ticker', 'BTC')->firstOrFail();
         $method->update([
@@ -176,8 +182,20 @@ class FinancialPlatformTest extends TestCase
 
         Livewire::actingAs($customer)->test(Deposit::class)
             ->set('payment_method_id', $method->id)
+            ->call('continueToNextStep')
+            ->assertSet('currentStep', 2)
             ->set('amount', '125.50')
+            ->call('continueToNextStep')
+            ->assertSet('currentStep', 3)
+            ->call('previousStep')
+            ->assertSet('currentStep', 2)
+            ->call('continueToNextStep')
+            ->assertSet('currentStep', 3)
+            ->call('continueToNextStep')
+            ->assertSet('currentStep', 4)
+            ->assertSee('Complete your payment')
             ->set('reference', 'tx-reference-123')
+            ->set('proof', UploadedFile::fake()->image('deposit-proof.png'))
             ->set('confirmed', true)
             ->call('deposit')
             ->assertHasNoErrors()
@@ -197,6 +215,7 @@ class FinancialPlatformTest extends TestCase
         $deposit = Transactions::where('user_id', $customer->id)
             ->where('transaction_category', 1)
             ->firstOrFail();
+        Storage::disk('public')->assertExists($deposit->transaction_proof);
         $this->actingAs($admin)->post(route('edit_user_post', $customer), [
             'action' => 'approve_transaction',
             'id' => $deposit->transaction_id,
@@ -423,9 +442,9 @@ class FinancialPlatformTest extends TestCase
         $this->assertSame('73.42', $investment->fresh()->actual_profit);
         $this->assertSame('500.00', $investment->fresh()->principal_returned_amount);
         $this->assertTrue($investment->fresh()->principal_returned);
-        $this->assertSame(1, Transactions::where('idempotency_key', 'investment-profit:' . $investment->id)->count());
+        $this->assertSame(1, Transactions::where('idempotency_key', 'investment-profit:'.$investment->id)->count());
         $this->assertDatabaseHas('transactions', [
-            'idempotency_key' => 'investment-principal-return:' . $investment->id,
+            'idempotency_key' => 'investment-principal-return:'.$investment->id,
             'transaction_amount' => '500.00',
             'transaction_category' => 7,
             'transaction_balance_source' => 'balance',
@@ -451,8 +470,8 @@ class FinancialPlatformTest extends TestCase
         return User::create(array_merge([
             'first_name' => 'Test',
             'last_name' => 'Customer',
-            'email' => 'customer-' . $counter . '@example.test',
-            'phone' => '+12025550' . str_pad((string) $counter, 3, '0', STR_PAD_LEFT),
+            'email' => 'customer-'.$counter.'@example.test',
+            'phone' => '+12025550'.str_pad((string) $counter, 3, '0', STR_PAD_LEFT),
             'balance' => 0,
             'earnings_balance' => 0,
             'sub_balance' => 0,

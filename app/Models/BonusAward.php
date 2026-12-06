@@ -29,4 +29,9 @@ class BonusAward extends Model
     {
         return $this->belongsTo(User::class, 'referred_user_id');
     }
+
+    public function awardedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'awarded_by');
+    }
 }

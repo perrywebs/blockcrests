@@ -19,10 +19,72 @@ class Deposit extends Component
     use WithFileUploads;
 
     public ?int $payment_method_id = null;
+
     public string $amount = '';
+
     public string $reference = '';
+
     public $proof = null;
+
     public bool $confirmed = false;
+
+    public int $currentStep = 1;
+
+    public function selectMethod(int $paymentMethodId): void
+    {
+        $this->payment_method_id = $paymentMethodId;
+        $this->resetValidation('payment_method_id');
+    }
+
+    public function continueToNextStep(): void
+    {
+        if ($this->currentStep === 1) {
+            $this->validate([
+                'payment_method_id' => ['required', 'integer', Rule::exists('payment_methods', 'id')],
+            ]);
+
+            if (! $this->availableMethods()->contains('id', $this->payment_method_id)) {
+                $this->addError('payment_method_id', 'This payment method is not currently available.');
+
+                return;
+            }
+
+            $this->currentStep = 2;
+
+            return;
+        }
+
+        if ($this->currentStep === 2) {
+            $this->validate([
+                'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999999.99'],
+            ]);
+
+            $this->currentStep = 3;
+
+            return;
+        }
+
+        if ($this->currentStep === 3) {
+            $this->validate([
+                'payment_method_id' => ['required', 'integer', Rule::exists('payment_methods', 'id')],
+                'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999999.99'],
+            ]);
+
+            if (! $this->availableMethods()->contains('id', $this->payment_method_id)) {
+                $this->addError('payment_method_id', 'This payment method is no longer available.');
+                $this->currentStep = 1;
+
+                return;
+            }
+
+            $this->currentStep = 4;
+        }
+    }
+
+    public function previousStep(): void
+    {
+        $this->currentStep = max(1, $this->currentStep - 1);
+    }
 
     public function deposit()
     {
@@ -45,8 +107,9 @@ class Deposit extends Component
             })
             ->first();
 
-        if (!$method) {
+        if (! $method) {
             $this->addError('payment_method_id', 'This payment method is not currently available.');
+
             return;
         }
 
@@ -61,7 +124,7 @@ class Deposit extends Component
                 'transaction_amount' => $amount,
                 'transaction_category' => 1,
                 'transaction_proof' => $proofPath,
-                'transaction_asset' => trim($method->name . ($method->ticker ? ' (' . $method->ticker . ')' : '')),
+                'transaction_asset' => trim($method->name.($method->ticker ? ' ('.$method->ticker.')' : '')),
                 'transaction_reference' => $validated['reference'] ?: null,
                 'payment_method_id' => $method->id,
                 'transaction_description' => 'Deposit submitted for admin review.',
@@ -69,13 +132,13 @@ class Deposit extends Component
         });
 
         $user = Auth::user();
-        $fullName = trim($user->first_name . ' ' . $user->last_name);
+        $fullName = trim($user->first_name.' '.$user->last_name);
         try {
             Notifications::create([
                 'user_id' => $user->id,
                 'notifications_id' => Str::random(),
                 'notifications_category' => 'Deposit request',
-                'notifications_message' => 'Your deposit request of $' . $amount . ' was submitted for review.',
+                'notifications_message' => 'Your deposit request of $'.$amount.' was submitted for review.',
                 'notifications_status' => 'Active',
             ]);
         } catch (\Throwable $exception) {
@@ -86,8 +149,8 @@ class Deposit extends Component
             Mail::to($user->email)->send(new AppMail('Deposit request received', [
                 'name' => $fullName,
                 'title' => 'Deposit request',
-                'message' => 'Your deposit of $' . $amount . ' using ' . e($transaction->transaction_asset)
-                    . ' was received and is pending admin review. It has not been credited yet.',
+                'message' => 'Your deposit of $'.$amount.' using '.e($transaction->transaction_asset)
+                    .' was received and is pending admin review. It has not been credited yet.',
             ]));
         } catch (\Throwable $exception) {
             report($exception);
@@ -100,7 +163,18 @@ class Deposit extends Component
 
     public function render()
     {
-        $methods = PaymentMethod::visibleFor('deposit')
+        $methods = $this->availableMethods();
+
+        return view('livewire.user.deposit', [
+            'methods' => $methods,
+            'selectedMethod' => $methods->firstWhere('id', $this->payment_method_id),
+            'transactions' => Auth::user()->transactions()->where('transaction_category', 1)->latest()->limit(8)->get(),
+        ]);
+    }
+
+    private function availableMethods()
+    {
+        return PaymentMethod::visibleFor('deposit')
             ->where(function ($query) {
                 $query->where(function ($address) {
                     $address->whereNotNull('wallet_address')->where('wallet_address', '!=', '');
@@ -110,15 +184,5 @@ class Deposit extends Component
             })
             ->orderBy('name')
             ->get();
-
-        if (!$this->payment_method_id && $methods->isNotEmpty()) {
-            $this->payment_method_id = $methods->first()->id;
-        }
-
-        return view('livewire.user.deposit', [
-            'methods' => $methods,
-            'selectedMethod' => $methods->firstWhere('id', $this->payment_method_id),
-            'transactions' => Auth::user()->transactions()->where('transaction_category', 1)->latest()->limit(8)->get(),
-        ]);
     }
 }
